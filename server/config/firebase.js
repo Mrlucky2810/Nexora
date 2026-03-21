@@ -10,22 +10,28 @@ let adminAuth = null;
 
 if (process.env.USE_FIRESTORE === 'true') {
   try {
-    let serviceAccountPath = process.env.FIREBASE_SERVICE_ACCOUNT_PATH;
     let credential = null;
 
-    if (serviceAccountPath) {
-      // Resolve path relative to server root (where this file is located in config/)
-      // Since this file is in server/config/, we go up one level
+    // 1. Try loading from environment variable JSON (best for Render/Vercel)
+    if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+      try {
+        const sa = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
+        credential = firebaseAdmin.credential.cert(sa);
+        console.log('[Firebase Admin] Service account loaded from FIREBASE_SERVICE_ACCOUNT_JSON');
+      } catch (err) {
+        console.warn('[Firebase Admin] Failed to parse service account JSON from env:', err.message);
+      }
+    }
+
+    // 2. Try loading from service account file
+    if (!credential && serviceAccountPath) {
       if (!path.isAbsolute(serviceAccountPath)) {
         serviceAccountPath = path.resolve(__dirname, '..', serviceAccountPath);
       }
-
       if (fs.existsSync(serviceAccountPath)) {
         const serviceAccount = JSON.parse(fs.readFileSync(serviceAccountPath, 'utf8'));
         credential = firebaseAdmin.credential.cert(serviceAccount);
-        console.log('[Firebase Admin] Service account key loaded from:', serviceAccountPath);
-      } else {
-        console.warn('[Firebase Admin] Service account file not found at:', serviceAccountPath);
+        console.log('[Firebase Admin] Service account key loaded from file:', serviceAccountPath);
       }
     }
 

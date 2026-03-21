@@ -82,17 +82,14 @@ router.post('/wallet/verify-deposit', verifyAuth, async (req, res, next) => {
     const coinUpper = coin.toUpperCase();
     const networkLower = network.toLowerCase();
 
-    // 1. Look up the user's wallet address
+    // 1. Look up the user's wallet address using deterministic ID
+    const walletId = `${userId}_${coinUpper}_${networkLower.replace(/\s+/g, '_')}`;
     let walletAddress = null;
     if (adminDb) {
       try {
-        const snapshot = await adminDb.collection('wallets')
-          .where('userId', '==', userId)
-          .where('coin', '==', coinUpper)
-          .where('network', '==', networkLower)
-          .get();
-        if (!snapshot.empty) {
-          walletAddress = snapshot.docs[0].data().address;
+        const doc = await adminDb.collection('wallets').doc(walletId).get();
+        if (doc.exists) {
+          walletAddress = doc.data().address;
         }
       } catch (e) {
         console.warn('[Verify] Firestore lookup failed:', e.message);

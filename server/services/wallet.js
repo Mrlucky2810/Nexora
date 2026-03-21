@@ -72,28 +72,23 @@ function deriveDeterministicAddress(networkClass, index) {
 // ─── Generate or Retrieve Deposit Address ───
 async function generateDepositAddress({ userId, coin, network, db }) {
   const netClass = classifyNetwork(network);
-
+  const walletId = `${userId}_${coin}_${network.replace(/\s+/g, '_')}`;
   let existingWallet = null;
   let newIndex = 0;
 
   if (db) {
     try {
-      const walletsRef = db.collection('wallets');
-      const snapshot = await walletsRef
-        .where('userId', '==', userId)
-        .where('coin', '==', coin)
-        .where('network', '==', network)
-        .get();
-
-      if (!snapshot.empty) {
-        existingWallet = snapshot.docs[0].data();
+      const doc = await db.collection('wallets').doc(walletId).get();
+      if (doc.exists) {
+        existingWallet = doc.data();
       } else {
-        const maxSnapshot = await walletsRef
+        // Find max index for this coin/network to keep derivation sequential
+        const snapshot = await db.collection('wallets')
           .where('coin', '==', coin)
           .where('network', '==', network)
           .get();
-        if (!maxSnapshot.empty) {
-          const maxDerivation = Math.max(...maxSnapshot.docs.map(doc => doc.data().derivation_index || 0));
+        if (!snapshot.empty) {
+          const maxDerivation = Math.max(...snapshot.docs.map(doc => doc.data().derivation_index || 0));
           newIndex = maxDerivation + 1;
         }
       }
@@ -130,9 +125,9 @@ async function generateDepositAddress({ userId, coin, network, db }) {
 
   if (db) {
     try {
-      await db.collection('wallets').add(newWalletDoc);
+      await db.collection('wallets').doc(walletId).set(newWalletDoc);
     } catch (e) {
-      console.warn('[Wallet Service] Firestore add failed, saved to mock DB only:', e.message);
+      console.warn('[Wallet Service] Firestore set failed, saved to mock DB only:', e.message);
       mockWalletsDB.push(newWalletDoc);
     }
   } else {
