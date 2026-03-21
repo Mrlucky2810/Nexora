@@ -11,6 +11,7 @@ let adminAuth = null;
 if (process.env.USE_FIRESTORE === 'true') {
   try {
     let credential = null;
+    let serviceAccountPath = process.env.FIREBASE_SERVICE_ACCOUNT_PATH;
 
     // 1. Try loading from environment variable JSON (best for Render/Vercel)
     if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
