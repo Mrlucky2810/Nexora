@@ -1,7 +1,7 @@
-import React from 'react';
-import { MarketCoin } from '../../services/marketApi';
-import { TrendingUp, TrendingDown } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { MarketCoin, fetchSparklineData } from '../../services/marketApi';
 import { useNavigate } from 'react-router-dom';
+import Sparkline from './Sparkline';
 
 interface CoinCardProps {
   coin: MarketCoin;
@@ -9,44 +9,52 @@ interface CoinCardProps {
 
 const CoinCard: React.FC<CoinCardProps> = ({ coin }) => {
   const navigate = useNavigate();
+  const [sparklineData, setSparklineData] = useState<number[]>([]);
   const isPositive = coin.change24h >= 0;
+
+  useEffect(() => {
+    const loadSparkline = async () => {
+      const data = await fetchSparklineData(coin.symbol);
+      setSparklineData(data);
+    };
+    loadSparkline();
+  }, [coin.symbol]);
 
   return (
     <div 
       onClick={() => navigate(`/trade/${coin.symbol}`)}
       className="glass-effect p-6 rounded-[2.5rem] border border-border hover:border-accent-blue/50 transition-all cursor-pointer group hover:scale-[1.02] active:scale-[0.98]"
     >
-      <div className="flex justify-between items-start mb-6">
+      {/* Top Row: Icon/Symbol + %Change */}
+      <div className="flex justify-between items-center mb-6">
         <div className="flex items-center gap-3">
-          <div className="relative">
-            <img src={coin.logo} alt={coin.name} className="w-12 h-12 rounded-full p-1 bg-white" />
-            <div className={`absolute -bottom-1 -right-1 w-4 h-4 rounded-full border-2 border-[#151C2C] ${isPositive ? 'bg-green-500' : 'bg-red-500'}`} />
-          </div>
-          <div>
-            <h3 className="text-white font-bold group-hover:text-accent-blue transition-colors">{coin.pair}</h3>
-            <p className="text-xs text-gray-400">{coin.name}</p>
-          </div>
+          <img src={coin.logo} alt={coin.name} className="w-8 h-8 rounded-full p-1 bg-white/10" />
+          <h3 className="text-white font-bold group-hover:text-accent-blue transition-colors">{coin.symbol}</h3>
         </div>
-        <div className={`p-2 rounded-xl border ${isPositive ? 'bg-green-500/10 border-green-500/30 text-green-500' : 'bg-red-500/10 border-red-500/30 text-red-500'}`}>
-          {isPositive ? <TrendingUp size={16} /> : <TrendingDown size={16} />}
+        <div className={`font-medium ${isPositive ? 'text-green-500' : 'text-red-500'}`}>
+          {isPositive ? '+' : ''}{coin.change24h.toFixed(2)}%
         </div>
       </div>
 
-      <div className="space-y-4">
+      {/* Middle Row: Large Price */}
+      <div className="mb-6">
+        <p className="text-4xl font-bold text-white tracking-tight">
+          ${coin.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+        </p>
+      </div>
+      
+      {/* Bottom Row: Volume + Sparkline */}
+      <div className="flex justify-between items-end gap-4 min-h-[40px]">
         <div>
-           <p className="text-2xl font-bold text-white tracking-tight">
-             ${coin.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 })}
-           </p>
-           <p className={`text-sm font-medium ${isPositive ? 'text-green-500' : 'text-red-500'}`}>
-             {isPositive ? '+' : ''}{coin.change24h.toFixed(2)}%
-           </p>
+          <p className="text-[10px] text-gray-500 font-bold tracking-tight">
+            24H Volume : <span className="text-gray-400 font-medium">{(coin.volume24h / 1e6).toFixed(2)} (USD)</span>
+          </p>
         </div>
-        
-        <div className="pt-4 border-t border-border">
-           <div className="flex justify-between items-center">
-              <p className="text-[10px] text-gray-500 uppercase tracking-widest font-bold">24h Volume</p>
-              <p className="text-sm text-white font-bold">${(coin.volume24h / 1e6).toFixed(2)}M</p>
-           </div>
+        <div className="mb-[-4px]">
+          <Sparkline 
+            data={sparklineData} 
+            color={isPositive ? '#10b981' : '#ef4444'} 
+          />
         </div>
       </div>
     </div>

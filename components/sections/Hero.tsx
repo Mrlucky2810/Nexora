@@ -1,164 +1,409 @@
-import React from "react";
-import { ShieldCheck, Lock, AlertCircle } from "lucide-react";
+import React, { useState, useEffect, useRef } from "react";
 import { motion } from "framer-motion";
-import Navbar from "../layout/Navbar";
 import { useNavigate } from 'react-router-dom';
 
-interface HeroProps {
-  // onNavigate removed
+// ─── Typewriter Words ────────────────────────────────────────────────────────
+const WORDS = ["Smart", "Secure", "Trusted", "Fast"];
+const TYPE_SPEED = 70;   // ms per character typed
+const DELETE_SPEED = 40; // ms per character deleted
+const PAUSE_AFTER_TYPE = 1600; // ms to pause before deleting
+const PAUSE_AFTER_DELETE = 200; // ms to pause before typing next word
+
+// ─── Coin placements across the full background ──────────────────────────────
+// Each coin has: src, size (px), top%, left%, z-index, animation delay, float amplitude,
+// opacity, blur, and whether it blends left (gradient mask) or right (fully visible).
+const COINS = [
+  // ── LEFT SIDE (blend/fade into background) ──────────────────────────────
+  {
+    src: "/assets/coins/btcmain.png",
+    label: "BTC",
+    size: 200,
+    top: 14,
+    left: -2,
+    delay: 0,
+    duration: 5.2,
+    amp: 25,
+    opacity: 0.45,
+    blur: 0,
+    side: "left",
+  },
+  {
+    src: "/assets/coins/eth.png",
+    label: "ETH",
+    size: 160,
+    top: 52,
+    left: 8,
+    delay: 1.1,
+    duration: 6.8,
+    amp: 20,
+    opacity: 0.40,
+    blur: 1,
+    side: "left",
+  },
+  {
+    src: "/assets/coins/coin2.webp",
+    label: "LTC",
+    size: 140,
+    top: 32,
+    left: 18,
+    delay: 0.7,
+    duration: 7.3,
+    amp: 28,
+    opacity: 0.30,
+    blur: 2,
+    side: "left",
+  },
+  {
+    src: "/assets/coins/dollarcoin.png",
+    label: "USD",
+    size: 110,
+    top: 76,
+    left: 2,
+    delay: 1.8,
+    duration: 5.9,
+    amp: 18,
+    opacity: 0.25,
+    blur: 2,
+    side: "left",
+  },
+  {
+    src: "/assets/coins/thether.png",
+    label: "USDT",
+    size: 90,
+    top: 84,
+    left: 24,
+    delay: 2.2,
+    duration: 8.1,
+    amp: 22,
+    opacity: 0.22,
+    blur: 3,
+    side: "left",
+  },
+
+  // ── RIGHT SIDE (fully visible, crisp) ────────────────────────────────────
+  {
+    src: "/assets/coins/thether.png",
+    label: "USDT",
+    size: 180,
+    top: 10,
+    left: 85,
+    delay: 0.3,
+    duration: 5.6,
+    amp: 30,
+    opacity: 1,
+    blur: 0,
+    side: "right",
+  },
+  {
+    src: "/assets/coins/coin1.png",
+    label: "DOT",
+    size: 150,
+    top: 44,
+    left: 88,
+    delay: 1.4,
+    duration: 7.1,
+    amp: 20,
+    opacity: 0.90,
+    blur: 0,
+    side: "right",
+  },
+  {
+    src: "/assets/coins/skdjf.webp",
+    label: "BTC2",
+    size: 120,
+    top: 74,
+    left: 82,
+    delay: 0.9,
+    duration: 6.4,
+    amp: 25,
+    opacity: 0.70,
+    blur: 1,
+    side: "right",
+  },
+  {
+    src: "/assets/coins/Hdd1VuUxvwVOhFtMfQZWqmC5Vg.png",
+    label: "ALT",
+    size: 100,
+    top: 26,
+    left: 78,
+    delay: 2.0,
+    duration: 8.5,
+    amp: 15,
+    opacity: 0.55,
+    blur: 2,
+    side: "right",
+  },
+  {
+    src: "/assets/coins/JKP0rgrqrGqJgE6OnrssCykUv4E.webp",
+    label: "ALT2",
+    size: 90,
+    top: 86,
+    left: 92,
+    delay: 1.6,
+    duration: 6.9,
+    amp: 12,
+    opacity: 0.45,
+    blur: 2,
+    side: "right",
+  },
+  // ── CENTER-ish background depth coins ────────────────────────────────────
+  {
+    src: "/assets/coins/JVMOFU4HfXYtCFkSl6lwhsKbRs.webp",
+    label: "ALT3",
+    size: 80,
+    top: 6,
+    left: 60,
+    delay: 0.5,
+    duration: 9.2,
+    amp: 10,
+    opacity: 0.15,
+    blur: 4,
+    side: "center",
+  },
+  {
+    src: "/assets/coins/dollarcoin.png",
+    label: "USD2",
+    size: 70,
+    top: 92,
+    left: 45,
+    delay: 2.8,
+    duration: 7.7,
+    amp: 12,
+    opacity: 0.12,
+    blur: 4,
+    side: "center",
+  },
+];
+
+// ─── Typewriter Hook ─────────────────────────────────────────────────────────
+function useTypewriter(words: string[]) {
+  const [displayText, setDisplayText] = useState("");
+  const [wordIndex, setWordIndex] = useState(0);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const currentWord = words[wordIndex % words.length];
+
+    const tick = () => {
+      if (!isDeleting) {
+        // Typing forward
+        if (displayText.length < currentWord.length) {
+          setDisplayText(currentWord.slice(0, displayText.length + 1));
+          timeoutRef.current = setTimeout(tick, TYPE_SPEED);
+        } else {
+          // Done typing — pause then start deleting
+          timeoutRef.current = setTimeout(() => setIsDeleting(true), PAUSE_AFTER_TYPE);
+        }
+      } else {
+        // Deleting
+        if (displayText.length > 0) {
+          setDisplayText(currentWord.slice(0, displayText.length - 1));
+          timeoutRef.current = setTimeout(tick, DELETE_SPEED);
+        } else {
+          // Done deleting — move to next word
+          setIsDeleting(false);
+          setWordIndex((prev) => (prev + 1) % words.length);
+          timeoutRef.current = setTimeout(tick, PAUSE_AFTER_DELETE);
+        }
+      }
+    };
+
+    timeoutRef.current = setTimeout(tick, isDeleting ? DELETE_SPEED : TYPE_SPEED);
+
+    return () => {
+      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [displayText, isDeleting, wordIndex]);
+
+  return displayText;
 }
 
-const coins = [
-  // PRIMARY (Center focus)
-  { src: '/assets/coins/1bn0JvmZ60dysAjvtzNbN8tGc.png', size: 'w-72 lg:w-[22rem]', pos: 'top-[38%] left-1/2 md:left-[60%] lg:left-1/2 -translate-x-1/2', z: 'z-30', float: 0 },
-
-  // SECONDARY ORBIT (Medium)
-  { src: '/assets/coins/JH8IWQBhYmiM4U5u9lGBo8LOkA.png', size: 'w-45', pos: 'top-[18%] left-[62%]', z: 'z-20', float: 1 },
-  { src: '/assets/coins/MVvbSAJvGByTbTlHyntoF4pRQr0.png', size: 'w-45', pos: 'bottom-[20%] right-[45%]', z: 'z-20', float: 2 },
-  { src: '/assets/coins/Hdd1VuUxvwVOhFtMfQZWqmC5Vg.png', size: 'w-45', pos: 'top-[30%] left-[20%]', z: 'z-20', float: 3 },
-
-  // BACKGROUND DEPTH (Small + blur)
-  { src: '/assets/coins/2MfwSwKyQ6Q6uRfHIf2EUeRLkU.webp', size: 'w-30', pos: 'top-[10%] right-[18%]', z: 'z-10 blur-[2px] opacity-70', float: 4 },
-  { src: '/assets/coins/6ryIWxTLesGixaPZeGgETwdPRCQ.webp', size: 'w-28', pos: 'bottom-[35%] left-[10%]', z: 'z-10 blur-[2px] opacity-60', float: 5 },
-  { src: '/assets/coins/JKP0rgrqrGqJgE6OnrssCykUv4E.webp', size: 'w-23', pos: 'top-[55%] right-[8%]', z: 'z-10 blur-[3px] opacity-50', float: 6 },
-  { src: '/assets/coins/JVMOFU4HfXYtCFkSl6lwhsKbRs.webp', size: 'w-4', pos: 'bottom-[12%] left-[38%]', z: 'z-10 blur-[2px] opacity-60', float: 7 },
-]
-
-
-const Hero: React.FC<HeroProps> = () => {
+// ─── Component ───────────────────────────────────────────────────────────────
+const Hero: React.FC = () => {
   const navigate = useNavigate();
+  const typedText = useTypewriter(WORDS);
+
   return (
-    <section className="bg-white">
-      <div className="relative mx-4 my-4 md:mx-6 md:my-6 lg:mx-8 lg:my-8 bg-gradient-to-br from-[#071029] via-[#0b1836] to-[#071029] rounded-2xl overflow-hidden min-h-[calc(100vh-2rem)] md:min-h-[calc(100vh-3rem)] lg:min-h-[calc(100vh-4rem)] flex flex-col pt-32 pb-16 md:pt-44 md:pb-24 lg:pt-52 lg:pb-32">
+    <section className="bg-[#05070a]">
+      <div
+        className="relative mx-0 mt-0 mb-4 rounded-b-[3rem] overflow-hidden"
+        style={{
+          background: "linear-gradient(135deg, #05070a 0%, #0a1125 50%, #05070a 100%)",
+          minHeight: "calc(100vh - 1rem)",
+        }}
+      >
 
-        {/* Navbar */}
-        <Navbar />
-
-        {/* Background Glow Effects */}
-        <div className="absolute inset-0 pointer-events-none">
-          <div className="absolute top-[-100px] right-[-80px] w-[600px] h-[600px] bg-blue-600/20 rounded-full blur-[120px]" />
-          <div className="absolute bottom-[-120px] left-[-100px] w-[500px] h-[500px] bg-indigo-600/20 rounded-full blur-[120px]" />
+        {/* ── Background ambient glows ───────────────────────────────────── */}
+        <div className="absolute top-0 left-0 w-full h-full overflow-hidden pointer-events-none">
+          <div className="absolute top-[-5%] left-[-5%] w-[45%] h-[45%] rounded-full bg-accent-blue/5 blur-[120px]" />
+          <div className="absolute bottom-[-5%] right-[-5%] w-[45%] h-[45%] rounded-full bg-accent-blue/5 blur-[120px]" />
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[70%] h-[70%] rounded-full bg-accent-blue/5 blur-[160px]" />
         </div>
 
-        <div className="flex-1 flex flex-col justify-center relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full">
-          <div className="grid lg:grid-cols-2 items-center gap-8 lg:gap-12">
+        {/* ── Left-side gradient mask — makes left coins blend smoothly ──── */}
+        <div
+          className="absolute inset-y-0 left-0 pointer-events-none"
+          style={{
+            width: "35%",
+            background: "linear-gradient(to right, #05070a 15%, rgba(5,7,10,0.6) 60%, transparent 100%)",
+            zIndex: 20,
+          }}
+        />
 
-            {/* LEFT CONTENT */}
-            <div className="text-center lg:text-left space-y-8 mt-12 lg:mt-0">
+        {/* ── Floating Coins (full background scatter) ───────────────────── */}
+        {COINS.map((coin, i) => (
+          <motion.img
+            key={`${coin.label}-${i}`}
+            src={coin.src}
+            alt={coin.label}
+            draggable={false}
+            initial={{ opacity: 0, scale: 0.75 }}
+            animate={{
+              opacity: coin.opacity,
+              scale: 1,
+              y: [0, -coin.amp, 0],
+            }}
+            transition={{
+              opacity: { duration: 0.8, delay: coin.delay },
+              scale: { duration: 0.8, delay: coin.delay },
+              y: {
+                duration: coin.duration,
+                repeat: Infinity,
+                ease: "easeInOut",
+                delay: coin.delay,
+              },
+            }}
+            style={{
+              position: "absolute",
+              top: `${coin.top}%`,
+              left: `${coin.left}%`,
+              width: `${coin.size}px`,
+              height: `${coin.size}px`,
+              objectFit: "contain",
+              filter: `blur(${coin.blur}px) drop-shadow(0 12px 28px rgba(0,0,0,0.5))`,
+              zIndex: coin.side === "right" ? 10 : coin.side === "left" ? 8 : 5,
+              willChange: "transform, opacity",
+              userSelect: "none",
+            }}
+          />
+        ))}
 
-              {/* Badge */}
+        {/* ── Main Content ────────────────────────────────────────────────── */}
+        <div
+          className="relative flex flex-col items-center justify-center text-center px-6"
+          style={{
+            minHeight: "calc(100vh - 2rem)",
+            paddingTop: "6rem",
+            paddingBottom: "4rem",
+            zIndex: 30,
+          }}
+        >
+          {/* Heading */}
+          <motion.h1
+            initial={{ opacity: 0, y: 30 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.7, delay: 0.1 }}
+            className="font-bold text-white leading-tight tracking-tight font-premium"
+            style={{ fontSize: "clamp(2.2rem, 6vw, 4.75rem)", maxWidth: "1000px" }}
+          >
+            Empowering a{" "}
+            <span
+              className="relative inline-block"
+              style={{ color: "#f5a623" }}
+            >
+              {typedText}
+              {/* Blinking cursor */}
+              <span
+                className="inline-block ml-1"
+                style={{
+                  width: "4px",
+                  height: "0.9em",
+                  background: "#f5a623",
+                  verticalAlign: "middle",
+                  borderRadius: "2px",
+                  animation: "blink 0.9s step-end infinite",
+                }}
+              />
+            </span>
+            <br />
+            Digital Future.
+          </motion.h1>
 
-              {/* Heading */}
-              <motion.h1
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.6, delay: 0.1 }}
-                className="text-4xl sm:text-5xl md:text-7xl lg:text-7xl xl:text-8xl font-bold text-white leading-[1.1] tracking-tight mb-8"
-              >
-                Smart. Secure. <br />
-                <span className="bg-gradient-to-r from-blue-400 to-indigo-400 bg-clip-text text-transparent">
-                  Borderless.
-                </span>
-              </motion.h1>
+          {/* Sub-description */}
+          <motion.p
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.3 }}
+            className="text-slate-400 mt-6 font-sans"
+            style={{ fontSize: "clamp(1rem, 2vw, 1.3rem)", maxWidth: "640px", lineHeight: 1.8, opacity: 0.85 }}
+          >
+            Experience the next generation of global asset management. Seamless digital payments, global transfers, and a truly borderless financial ecosystem.
+          </motion.p>
 
-              {/* Description */}
-              <motion.p
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.6, delay: 0.2 }}
-                className="text-slate-300 text-lg md:text-xl lg:text-2xl max-w-xl mx-auto lg:mx-0 leading-relaxed opacity-90"
-              >
-                Seamless digital payments, global transfers, and multi-currency management.
-                Experience the future of finance with integrated crypto features.
-              </motion.p>
+          {/* CTA Buttons */}
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.5 }}
+            className="mt-12 flex flex-wrap gap-5 justify-center"
+          >
+            <button
+              onClick={() => navigate('/signup')}
+              className="px-8 py-4 rounded-xl bg-gradient-blue text-white font-bold transition-all shadow-lg shadow-accent-blue/20 hover:scale-105 active:scale-95"
+            >
+              Get Started
+            </button>
+            <button
+              onClick={() => navigate('/markets')}
+              className="px-8 py-4 rounded-xl bg-white/[0.03] border border-white/10 text-white font-bold backdrop-blur-md hover:bg-white/[0.08] transition-all active:scale-95"
+            >
+              View Markets
+            </button>
+          </motion.div>
 
-              {/* CTA */}
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.6, delay: 0.3 }}
-                className="flex flex-col sm:flex-row gap-4 justify-center lg:justify-start items-center"
-              >
-                <button
-                  onClick={() => navigate('/coming-soon')}
-                  className="bg-blue-600 hover:bg-blue-500 text-white px-8 py-4 rounded-full font-semibold shadow-xl shadow-blue-600/20 transition-all hover:scale-105 active:scale-95 w-full sm:w-auto"
+          {/* Stats row */}
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.65 }}
+            className="flex flex-wrap justify-center gap-10 mt-16"
+          >
+            {[
+              { value: "8+", label: "Trading Pairs" },
+              { value: "24/7", label: "Support" },
+              { value: "0.1%", label: "Trading Fee" },
+            ].map((stat) => (
+              <div key={stat.label} className="text-center group">
+                <div
+                  className="font-black text-accent-blue transition-transform group-hover:scale-110"
+                  style={{
+                    fontSize: "1.8rem",
+                    lineHeight: 1,
+                    fontFamily: 'Outfit, sans-serif'
+                  }}
                 >
-                  Join Waitlist
-                </button>
-              </motion.div>
-
-              {/* Stats Row */}
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.6, delay: 0.5 }}
-                className="pt-10 border-t border-blue-900/30 flex flex-wrap gap-y-8 gap-x-12 justify-center lg:justify-start items-center"
-              >
-                <div>
-                  <div className="text-3xl font-extrabold text-blue-400 mb-1">50+</div>
-                  <div className="text-slate-400 text-sm font-medium">Global Currencies</div>
+                  {stat.value}
                 </div>
-                <div>
-                  <div className="text-3xl font-extrabold text-white mb-1">100+</div>
-                  <div className="text-slate-400 text-sm font-medium">Countries Supported</div>
+                <div
+                  className="mt-1 text-slate-400"
+                  style={{ fontSize: "0.82rem", fontWeight: 500 }}
+                >
+                  {stat.label}
                 </div>
-                <div>
-                  <div className="text-3xl font-extrabold text-indigo-400 mb-1">Instant</div>
-                  <div className="text-slate-400 text-sm font-medium">Settlement</div>
-                </div>
-
-                {/* Social Proof */}
-                <div className="flex items-center gap-4 pl-4 border-l border-blue-900/30 md:pl-8 h-12">
-                  <div className="flex -space-x-3">
-                    {[1, 2, 3].map((i) => (
-                      <img
-                        key={i}
-                        src={`https://picsum.photos/40/40?random=${i + 20}`}
-                        className="w-10 h-10 rounded-full border-2 border-[#071029] object-cover ring-2 ring-blue-500/10"
-                        alt={`User ${i}`}
-                      />
-                    ))}
-                  </div>
-                  <div className="text-left flex flex-col justify-center">
-                    <div className="font-bold text-white text-sm">1K+</div>
-                    <div className="text-slate-500 text-xs">Beta Users</div>
-                  </div>
-                </div>
-              </motion.div>
-            </div>
-
-            {/* RIGHT VISUAL COINS */}
-            <div className="relative hidden lg:block h-[640px] w-full">
-              {coins.map((coin, i) => (
-                <motion.img
-                  key={i}
-                  src={coin.src}
-                  alt=""
-                  initial={{ opacity: 0, scale: 0.8 }}
-                  animate={{
-                    opacity: 1,
-                    scale: 1,
-                    y: [0, -18 - (coin.float * 2), 0]
-                  }}
-                  transition={{
-                    opacity: { duration: 0.6, delay: i * 0.08 },
-                    scale: { duration: 0.6, delay: i * 0.08 },
-                    y: {
-                      duration: 5 + coin.float,
-                      repeat: Infinity,
-                      ease: "easeInOut"
-                    }
-                  }}
-                  className={`absolute ${coin.size} ${coin.pos} ${coin.z} object-contain drop-shadow-[0_15px_30px_rgba(0,0,0,0.45)] will-change-transform`}
-                />
-              ))}
-
-              {/* Central ambient glow */}
-              <div className="absolute top-[40%] left-1/2 -translate-x-1/2 w-[520px] h-[520px] bg-blue-500/10 rounded-full blur-[120px] -z-10" />
-            </div>
-
-          </div>
+              </div>
+            ))}
+          </motion.div>
         </div>
+
+        {/* ── Blink cursor keyframe ────────────────────────────────────────── */}
+        <style>{`
+          @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0; }
+          }
+        `}</style>
       </div>
     </section>
   );

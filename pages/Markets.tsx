@@ -2,12 +2,43 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Search, TrendingUp, ArrowUpDown, Filter, AlertCircle } from 'lucide-react';
 import CoinCard from '../components/ui/CoinCard';
 import MarketTable from '../components/ui/MarketTable';
-import { fetchMarketData, MarketCoin } from '../services/marketApi';
+import { fetchMarketData, subscribeMarketData, MarketCoin } from '../services/marketApi';
 
-const CATEGORIES = ['Trending', 'Gainers', 'Losers', 'Altcoins', 'Favorites'];
+const CATEGORIES = [
+  'All', 'Favorites', 'Top Gainers', 'Top Losers', 'Meme'
+];
+
+const COIN_TAGS: Record<string, string[]> = {
+  BTC: ['Layer 1', 'PoW'],
+  ETH: ['Layer 1', 'DeFi'],
+  SOL: ['Layer 1'],
+  BNB: ['Layer 1'],
+  XRP: ['Layer 1'],
+  DOGE: ['Meme'],
+  SHIB: ['Meme'],
+  PEPE: ['Meme'],
+  FLOKI: ['Meme'],
+  BONK: ['Meme'],
+  WIF: ['Meme'],
+  RENDER: ['AI'],
+  FET: ['AI'],
+  NEAR: ['Layer 1', 'AI'],
+  MATIC: ['Layer 2'],
+  ARB: ['Layer 2'],
+  OP: ['Layer 2'],
+  LINK: ['DeFi'],
+  UNI: ['DeFi'],
+  AAVE: ['DeFi'],
+  SUI: ['Layer 1'],
+  APT: ['Layer 1'],
+  FIL: ['Innovation'],
+  TIA: ['Innovation'],
+  JUP: ['DeFi'],
+  LDO: ['DeFi'],
+};
 
 const Markets: React.FC = () => {
-  const [activeTab, setActiveTab] = useState('Trending');
+  const [activeTab, setActiveTab] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [marketData, setMarketData] = useState<{ trending: MarketCoin[], all: MarketCoin[] } | null>(null);
   const [loading, setLoading] = useState(true);
@@ -47,8 +78,13 @@ const Markets: React.FC = () => {
     };
 
     loadData();
-    const interval = setInterval(loadData, 60000); // Refresh every 60s
-    return () => clearInterval(interval);
+
+    const unsubscribe = subscribeMarketData((data) => {
+      setMarketData(data);
+      setLoading(false);
+    });
+
+    return () => unsubscribe();
   }, []);
 
   const getFilteredCoins = () => {
@@ -56,7 +92,6 @@ const Markets: React.FC = () => {
     
     let filtered = [...marketData.all];
 
-    // Search filter
     if (searchQuery) {
       filtered = filtered.filter(coin => 
         coin.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
@@ -64,26 +99,24 @@ const Markets: React.FC = () => {
       );
     }
 
-    // Category filter
     switch (activeTab) {
-      case 'Trending':
-        filtered = filtered.sort((a, b) => b.volume24h - a.volume24h);
-        break;
-      case 'Gainers':
+      case 'All':
+        break; 
+      case 'Top Gainers':
         filtered = filtered.sort((a, b) => b.change24h - a.change24h).filter(c => c.change24h > 0);
         break;
-      case 'Losers':
+      case 'Top Losers':
         filtered = filtered.sort((a, b) => a.change24h - b.change24h).filter(c => c.change24h < 0);
-        break;
-      case 'Altcoins':
-        filtered = filtered.filter(c => c.symbol !== 'BTC' && c.symbol !== 'ETH');
         break;
       case 'Favorites':
         filtered = filtered.filter(c => favorites.has(c.symbol));
         break;
+      default:
+        filtered = filtered.filter(c => COIN_TAGS[c.symbol]?.includes(activeTab));
+        break;
     }
 
-    return filtered.slice(0, 20); // Limit to top 20 for performance
+    return filtered.slice(0, 50); // Increased limit slightly for scrolling
   };
 
   return (
@@ -91,12 +124,11 @@ const Markets: React.FC = () => {
       <div className="max-w-7xl mx-auto space-y-16">
         
         {/* Header Section */}
-        <div className="flex justify-between items-center mb-8">
-           <div className="flex items-center gap-2">
+        <div>
+           <div className="flex items-center gap-2 mb-8">
               <TrendingUp className="text-accent-blue" size={20} />
               <h2 className="text-xl font-bold text-white">Hot Coins</h2>
            </div>
-        </div>
 
            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
               {loading ? (
@@ -107,48 +139,46 @@ const Markets: React.FC = () => {
                 ))
               )}
            </div>
+        </div>
 
         {/* Table Filters & Market Table */}
-        <div className="space-y-8">
-           <div className="flex flex-wrap items-center justify-between gap-6">
-              <div className="flex items-center gap-2 p-1.5 bg-secondary/50 rounded-2xl border border-border w-fit overflow-x-auto no-scrollbar">
-                {CATEGORIES.map((tab) => (
-                  <button
-                    key={tab}
-                    onClick={() => setActiveTab(tab)}
-                    className={`px-8 py-2.5 rounded-xl font-bold text-sm transition-all whitespace-nowrap flex items-center gap-2 ${activeTab === tab ? 'bg-accent-blue text-white shadow-lg shadow-accent-blue/20' : 'text-gray-500 hover:text-white'}`}
-                  >
-                    {tab === 'Favorites' && (
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill={activeTab === 'Favorites' ? "white" : "none"} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
-                      </svg>
-                    )}
-                    {tab}
-                  </button>
-                ))}
-              </div>
-              
-              <div className="flex items-center">
-                 <div ref={searchRef} className={`flex items-center transition-all bg-secondary/50 border border-border rounded-2xl overflow-hidden ${isSearchExpanded ? 'w-64 md:w-80 px-4' : 'w-12 px-0 shadow-none border-transparent bg-transparent cursor-pointer hover:bg-white/5'}`}>
+        <div className="space-y-6">
+            <div className="flex items-center justify-between gap-4 border-b border-white/5 pb-4">
+               {/* Left: Categories */}
+               <div className="flex items-center gap-6 overflow-x-auto no-scrollbar py-2">
+                 {CATEGORIES.map((tab) => (
+                   <button
+                     key={tab}
+                     onClick={() => setActiveTab(tab)}
+                     className={`text-sm font-medium transition-all whitespace-nowrap relative py-2 ${activeTab === tab ? 'text-white after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-accent-blue' : 'text-gray-500 hover:text-white'}`}
+                   >
+                     {tab}
+                   </button>
+                 ))}
+               </div>
+               
+               {/* Right: Search */}
+               <div className="flex items-center">
+                 <div ref={searchRef} className={`flex items-center transition-all bg-secondary/30 border border-white/10 rounded-2xl overflow-hidden ${isSearchExpanded ? 'w-64 md:w-80 px-4' : 'w-12 px-0 shadow-none border-transparent bg-transparent cursor-pointer hover:bg-white/5'}`}>
                     <button 
                       onClick={() => setIsSearchExpanded(!isSearchExpanded)}
                       className="p-3 text-gray-400 hover:text-white transition-colors flex-shrink-0"
                     >
-                        <Search size={20} />
+                        <Search size={18} />
                     </button>
                     <input 
                       type="text"
-                      placeholder="Search coin..."
+                      placeholder="Search pair..."
                       value={searchQuery}
                       onFocus={() => setIsSearchExpanded(true)}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      className={`bg-transparent py-4 text-white focus:outline-none transition-all ${isSearchExpanded ? 'w-full opacity-100 px-2' : 'w-0 opacity-0 px-0'}`}
+                      className={`bg-transparent py-3 text-sm text-white focus:outline-none transition-all ${isSearchExpanded ? 'w-full opacity-100 px-2' : 'w-0 opacity-0 px-0'}`}
                     />
                  </div>
               </div>
-           </div>
+            </div>
 
-           <div className="glass-effect rounded-[3rem] border border-border p-4 md:p-8 overflow-hidden">
+           <div className="overflow-hidden">
               <MarketTable 
                 coins={getFilteredCoins()} 
                 loading={loading} 
@@ -164,7 +194,6 @@ const Markets: React.FC = () => {
               />
            </div>
         </div>
-
       </div>
     </div>
   );

@@ -15,6 +15,7 @@ import Earnings from './pages/Earnings';
 import ComingSoon from './pages/ComingSoon';
 import Login from './pages/Login';
 import Signup from './pages/Signup';
+import Deposit from './pages/Deposit';
 
 // Wrapper to handle AnimatePresence with Routes
 const AnimatedRoutes = () => {
@@ -39,6 +40,7 @@ const AnimatedRoutes = () => {
           <Route path="/coming-soon" element={<ComingSoon />} />
           <Route path="/login" element={<Login />} />
           <Route path="/signup" element={<Signup />} />
+          <Route path="/deposit" element={<Deposit />} />
           <Route path="*" element={<Home />} />
         </Routes>
       </motion.div>

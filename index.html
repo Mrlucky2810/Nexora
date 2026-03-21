@@ -9,30 +9,42 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link
-    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Poppins:wght@300;400;500;600;700;800&family=Michroma&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@300;400;500;600;700;800;900&family=Michroma&display=swap"
     rel="stylesheet">
   <script>
     tailwind.config = {
       theme: {
         extend: {
           colors: {
-            primary: '#0B0F1A',
-            secondary: '#151C2C',
+            primary: '#05070a',
+            secondary: '#0a0f1d',
             accent: {
-              blue: '#3B82F6',
-              deep: '#2563EB',
+              blue: '#3b82f6',
+              deep: '#1d4ed8',
             },
-            glass: 'rgba(255, 255, 255, 0.03)',
-            border: 'rgba(255, 255, 255, 0.1)',
+            glass: 'rgba(255, 255, 255, 0.02)',
+            border: 'rgba(255, 255, 255, 0.08)',
           },
           fontFamily: {
             sans: ['Inter', 'sans-serif'],
-            poppins: ['Poppins', 'sans-serif'],
+            outfit: ['Outfit', 'sans-serif'],
             logo: ['Michroma', 'sans-serif'],
           },
           backgroundImage: {
-            'gradient-blue': 'linear-gradient(135deg, #3B82F6 0%, #2563EB 100%)',
+            'gradient-blue': 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
             'glass-gradient': 'linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0) 100%)',
+          },
+          fontSize: {
+            'xs': ['0.6rem', { lineHeight: '1rem' }],
+            'sm': ['0.7rem', { lineHeight: '1.25rem' }],
+            'base': ['0.8rem', { lineHeight: '1.5rem' }],
+            'lg': ['0.9rem', { lineHeight: '1.75rem' }],
+            'xl': ['1.0rem', { lineHeight: '1.75rem' }],
+            '2xl': ['1.2rem', { lineHeight: '2rem' }],
+            '3xl': ['1.5rem', { lineHeight: '2.25rem' }],
+            '4xl': ['1.8rem', { lineHeight: '2.5rem' }],
+            '5xl': ['2.4rem', { lineHeight: '1.1' }],
+            '6xl': ['3rem', { lineHeight: '1.1' }],
           }
         }
       }
@@ -43,8 +55,12 @@
       font-family: 'Inter', sans-serif;
       overflow-x: hidden;
       width: 100%;
-      background-color: #0B0F1A;
+      background-color: #05070a;
       color: #ffffff;
+    }
+    
+    h1, h2, h3, h4, .font-premium {
+      font-family: 'Outfit', sans-serif;
     }
 
     /* Custom scrollbar for webkit */
