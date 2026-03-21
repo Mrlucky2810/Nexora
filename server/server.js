@@ -38,18 +38,11 @@ const corsOrigin = process.env.CORS_ORIGIN || 'http://localhost:3000';
 const allowedOrigins = corsOrigin.split(',').map(o => o.trim());
 
 app.use(cors({
-  origin: (origin, callback) => {
-    // If no origin (like mobile/curl), allow it
-    if (!origin) return callback(null, true);
-    // If the origin is in our allowed list, allow it
-    if (allowedOrigins.includes(origin)) {
-      return callback(null, true);
-    }
-    // Otherwise, deny
-    callback(null, false); 
-  },
-  methods: ['GET', 'POST'],
+  origin: allowedOrigins,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept'],
   credentials: true,
+  optionsSuccessStatus: 200
 }));
 
 app.use(express.json());
