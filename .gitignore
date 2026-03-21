@@ -9,8 +9,18 @@ lerna-debug.log*
 
 node_modules
 dist
+.env
+.env.*
+!.env.example
 dist-ssr
 *.local
+
+# Firebase
+server/nexora-f49e8-firebase-adminsdk-fbsvc-4f357162fb.json
+
+# Temporary Files
+server/tmp_test_solana.js
+server/tmp_test_wallet.js
 
 # Editor directories and files
 .vscode/*

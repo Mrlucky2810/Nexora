@@ -95,7 +95,7 @@ const Features: React.FC<FeaturesProps> = ({ onNavigate }) => {
         {/* CTA */}
         <div className="mt-20 text-center">
           <button
-            onClick={() => onNavigate?.('coming-soon')}
+            onClick={() => onNavigate?.('signup')}
             className="bg-blue-600 hover:bg-blue-700 text-white px-10 py-4 rounded-full font-semibold text-lg transition-all shadow-xl shadow-blue-600/20 hover:scale-105 active:scale-95"
           >
             Explore Features

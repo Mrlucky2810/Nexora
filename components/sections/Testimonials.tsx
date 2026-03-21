@@ -54,7 +54,7 @@ const Testimonials: React.FC<TestimonialsProps> = () => {
             </p>
 
             <button
-              onClick={() => navigate('/coming-soon')}
+              onClick={() => navigate('/signup')}
               className="bg-white hover:bg-slate-50 text-slate-900 border border-slate-200 px-7 py-3 rounded-full font-medium transition shadow-sm"
             >
               Join Waitlist

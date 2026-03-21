@@ -183,7 +183,7 @@ const DarkFeatureSection: React.FC<DarkFeatureSectionProps> = () => {
             <motion.button
               whileHover={{ y: -3 }}
               whileTap={{ scale: 0.96 }}
-              onClick={() => navigate("coming-soon")}
+              onClick={() => navigate("/signup")}
               className="group bg-blue-600 hover:bg-blue-700 text-white px-8 py-3 rounded-full font-semibold shadow-lg shadow-blue-600/30 flex items-center gap-2 text-sm"
             >
               Get started
@@ -193,7 +193,7 @@ const DarkFeatureSection: React.FC<DarkFeatureSectionProps> = () => {
             <motion.button
               whileHover={{ y: -3 }}
               whileTap={{ scale: 0.96 }}
-              onClick={() => navigate("coming-soon")}
+              onClick={() => navigate("/signup")}
               className="border border-slate-700 hover:bg-slate-800 px-8 py-3 rounded-full font-semibold text-white text-sm"
             >
               Browse all features

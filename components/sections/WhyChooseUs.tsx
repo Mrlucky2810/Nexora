@@ -57,7 +57,7 @@ const WhyChooseUs: React.FC<WhyChooseUsProps> = () => {
               key={i}
               {...item}
               index={i}
-              onNavigate={() => navigate('/coming-soon')}
+              onNavigate={() => navigate('/signup')}
             />
           ))}
         </div>
@@ -71,7 +71,7 @@ const WhyChooseUs: React.FC<WhyChooseUsProps> = () => {
           className="mt-24 text-center"
         >
           <button
-            onClick={() => navigate('/coming-soon')}
+            onClick={() => navigate('/signup')}
             className="bg-blue-600 hover:bg-blue-700 text-white px-8 py-3 rounded-full font-semibold transition shadow-lg shadow-blue-600/30 hover:scale-105"
           >
             Learn more

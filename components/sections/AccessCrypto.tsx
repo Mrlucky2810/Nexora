@@ -112,7 +112,7 @@ const AccessCrypto: React.FC<AccessCryptoProps> = () => {
 
             <motion.button
               whileHover={{ x: 5 }}
-              onClick={() => navigate('/coming-soon')}
+              onClick={() => navigate('/signup')}
               className="border border-slate-200 text-slate-900 px-8 py-3 rounded-full font-semibold transition hover:bg-slate-50 hover:border-slate-300"
             >
               Start Swapping

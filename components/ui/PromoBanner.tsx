@@ -35,14 +35,14 @@ const PromoBanner: React.FC = () => {
 
               <div className="flex flex-col sm:flex-row gap-4">
                 <button
-                  onClick={() => navigate("/coming-soon")}
+                  onClick={() => navigate("/signup")}
                   className="bg-blue-600 hover:bg-blue-700 text-white px-10 py-4 rounded-full font-semibold transition shadow-xl shadow-blue-600/30 hover:scale-105 active:scale-95 flex items-center justify-center gap-2"
                 >
                   Get the app <ArrowRight size={18} />
                 </button>
 
                 <button
-                  onClick={() => navigate("/coming-soon")}
+                  onClick={() => navigate("/signup")}
                   className="border border-white/20 hover:border-white/40 text-white px-10 py-4 rounded-full font-semibold transition hover:bg-white/5"
                 >
                   How it works

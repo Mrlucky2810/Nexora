@@ -54,7 +54,7 @@ const News: React.FC<NewsProps> = () => {
           </div>
 
           <button
-            onClick={() => navigate('/coming-soon')}
+            onClick={() => navigate('/signup')}
             className="hidden md:inline-flex border border-slate-200 hover:bg-slate-50 text-slate-700 px-6 py-2.5 rounded-full text-sm font-semibold transition hover:shadow-md"
           >
             Browse all articles
@@ -71,7 +71,7 @@ const News: React.FC<NewsProps> = () => {
               transformStyle: "preserve-3d"
             }}
             className="group cursor-pointer relative z-10" // z-10 to stay above
-            onClick={() => navigate('/coming-soon')}
+            onClick={() => navigate('/signup')}
           >
             <div className="bg-white rounded-xl p-8 h-full flex flex-col shadow-lg border border-slate-100 hover:shadow-2xl transition-all duration-500 transform-style-3d">
 
@@ -114,14 +114,14 @@ const News: React.FC<NewsProps> = () => {
               title="Crypto simplified and digital investments accessible for everyone"
               tag="News"
               date="Jan 10, 2026"
-              onClick={() => navigate('/coming-soon')}
+              onClick={() => navigate('/signup')}
             />
 
             <NewsItem
               title="Why our cryptocurrency app is your gateway to financial freedom"
               tag="Resources"
               date="Jan 8, 2026"
-              onClick={() => navigate('/coming-soon')}
+              onClick={() => navigate('/signup')}
             />
 
             {/* Newsletter */}
@@ -150,7 +150,7 @@ const News: React.FC<NewsProps> = () => {
                     className="bg-transparent flex-1 px-4 text-sm text-white placeholder-slate-400 focus:outline-none"
                   />
                   <button
-                    onClick={() => navigate('/coming-soon')}
+                    onClick={() => navigate('/signup')}
                     className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded-full text-sm font-semibold transition shadow-lg shadow-blue-600/30"
                   >
                     Subscribe

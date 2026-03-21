@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Menu, X, Search, Wallet, ChevronDown } from 'lucide-react';
+import { Menu, X, Search, Wallet, ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '../../hooks/useAuth';
@@ -9,7 +9,9 @@ import { NAV_LINKS } from '../../utils/constants';
 
 const Navbar: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const { user, loading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -57,7 +59,10 @@ const Navbar: React.FC = () => {
 
           {/* Right Side: Search + Auth Buttons */}
           <div className="hidden md:flex items-center gap-4">
-            <button className="p-2 text-gray-400 hover:text-white transition-colors">
+            <button 
+              onClick={() => setIsSearchOpen(true)}
+              className="p-2 text-gray-400 hover:text-white transition-colors"
+            >
               <Search size={20} />
             </button>
 
@@ -110,7 +115,10 @@ const Navbar: React.FC = () => {
 
           {/* Mobile Menu Button */}
           <div className="lg:hidden flex items-center gap-4">
-            <button className="p-2 text-gray-400 hover:text-white">
+            <button 
+              onClick={() => setIsSearchOpen(true)}
+              className="p-2 text-gray-400 hover:text-white"
+            >
               <Search size={20} />
             </button>
             <button
@@ -179,6 +187,87 @@ const Navbar: React.FC = () => {
                 )}
               </div>
             </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {isSearchOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[60] bg-black/90 backdrop-blur-md flex items-start justify-center pt-24 px-4"
+          >
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="w-full max-w-2xl"
+            >
+              <div className="relative">
+                <Search className="absolute left-6 top-1/2 -translate-y-1/2 text-gray-400" size={24} />
+                <input
+                  autoFocus
+                  type="text"
+                  placeholder="Search pairs, coins, or features..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full bg-[#1A1C22] border-2 border-border focus:border-accent-blue rounded-2xl py-5 pl-16 pr-20 text-xl text-white outline-none transition-all shadow-2xl"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') setIsSearchOpen(false);
+                  }}
+                />
+                <button
+                  onClick={() => setIsSearchOpen(false)}
+                  className="absolute right-6 top-1/2 -translate-y-1/2 bg-gray-800 hover:bg-gray-700 text-white px-3 py-1.5 rounded-lg text-sm transition-colors border border-border"
+                >
+                  ESC
+                </button>
+              </div>
+
+              {/* Quick Results Placeholder */}
+              {searchQuery.trim() !== '' && (
+                <div className="mt-4 bg-[#1A1C22] border border-border rounded-2xl p-6 shadow-2xl overflow-hidden animate-in fade-in slide-in-from-top-4">
+                  <h3 className="text-sm font-semibold text-gray-400 mb-4 uppercase tracking-wider">Top Results</h3>
+                  <div className="space-y-4">
+                    {['BTC/USDT', 'ETH/USDT', 'BNB/USDT'].filter(p => p.toLowerCase().includes(searchQuery.toLowerCase())).map((pair) => (
+                      <div 
+                        key={pair}
+                        onClick={() => { navigate(`/trade/${pair.replace('/', '_')}`); setIsSearchOpen(false); }}
+                        className="flex items-center justify-between p-3 hover:bg-[#2A2E35] rounded-xl cursor-pointer transition-colors group"
+                      >
+                        <div className="flex items-center gap-3">
+                          <div className="w-8 h-8 rounded-full bg-accent-blue/20 flex items-center justify-center text-accent-blue">
+                            {pair[0]}
+                          </div>
+                          <span className="text-white font-medium">{pair}</span>
+                        </div>
+                        <ChevronRight size={18} className="text-gray-600 group-hover:text-white transition-colors" />
+                      </div>
+                    ))}
+                    {['Markets', 'Trade', 'Earnings', 'Dashboard'].filter(f => f.toLowerCase().includes(searchQuery.toLowerCase())).map((feature) => (
+                      <div 
+                        key={feature}
+                        onClick={() => { navigate(`/${feature.toLowerCase()}`); setIsSearchOpen(false); }}
+                        className="flex items-center justify-between p-3 hover:bg-[#2A2E35] rounded-xl cursor-pointer transition-colors group"
+                      >
+                        <div className="flex items-center gap-3">
+                          <div className="w-8 h-8 rounded-full bg-gray-700 flex items-center justify-center text-gray-400">
+                            <RefreshCw size={14} />
+                          </div>
+                          <span className="text-white font-medium">{feature}</span>
+                        </div>
+                        <ChevronRight size={18} className="text-gray-600 group-hover:text-white transition-colors" />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </motion.div>
+            <div 
+              className="absolute inset-0 -z-10" 
+              onClick={() => setIsSearchOpen(false)} 
+            />
           </motion.div>
         )}
       </AnimatePresence>

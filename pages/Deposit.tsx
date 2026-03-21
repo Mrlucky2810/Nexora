@@ -20,21 +20,28 @@ import {
   Contact
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { fetchMarketData, MarketCoin } from '../services/marketApi';
+import { fetchMarketData, MarketCoin, API_BASE_URL } from '../services/marketApi';
+import { useAuth } from '../hooks/useAuth';
+import { db } from '../services/firebase';
+import { 
+  collection, query, where, onSnapshot 
+} from 'firebase/firestore';
+import { useLocation } from 'react-router-dom';
 
-// Mock Network Data
+// Native Network Focus Data
 const NETWORKS_BY_COIN: Record<string, string[]> = {
-  ETH: ['Ethereum (ERC20)', 'BNB Smart Chain (BEP20)', 'Arbitrum One'],
-  BTC: ['Bitcoin', 'BNB Smart Chain (BEP20)', 'SegWit'],
-  USDT: ['Ethereum (ERC20)', 'BNB Smart Chain (BEP20)', 'Polygon', 'TRON (TRC20)'],
-  BNB: ['BNB Smart Chain (BEP20)', 'BNB Beacon Chain (BEP2)'],
+  ETH: ['Ethereum (ERC20)'],
+  BTC: ['Bitcoin'],
+  USDT: ['TRON (TRC20)', 'Ethereum (ERC20)', 'BNB Smart Chain (BEP20)'],
+  USDC: ['Ethereum (ERC20)', 'BNB Smart Chain (BEP20)'],
+  BNB: ['BNB Smart Chain (BEP20)'],
   SOL: ['Solana'],
-  PEPE: ['Ethereum (ERC20)', 'BNB Smart Chain (BEP20)'],
-  SHIB: ['Ethereum (ERC20)', 'BNB Smart Chain (BEP20)'],
-  FLOKI: ['BNB Smart Chain (BEP20)', 'Ethereum (ERC20)'],
+  PEPE: ['Ethereum (ERC20)'],
+  SHIB: ['Ethereum (ERC20)'],
+  FLOKI: ['BNB Smart Chain (BEP20)'],
 };
 
-const SUGGESTED_COINS = ['ETH', 'FLOKI', 'PEPE', 'SHIB'];
+const SUGGESTED_COINS = ['USDT', 'USDC', 'ETH', 'BTC'];
 
 const FAQ_ITEMS = [
   {
@@ -51,18 +58,7 @@ const FAQ_ITEMS = [
   }
 ];
 
-const RECENT_DEPOSITS = [
-  {
-    coin: 'USDT',
-    amount: '100',
-    status: 'Completed',
-    date: '03-01-2026 05:13 PM',
-    network: 'BEP20',
-    address: '0xd07c...20b0',
-    txid: '0xf2c6...a681',
-    wallet: 'Main Wallet'
-  }
-];
+// Mock data removed
 
 const WITHDRAW_FAQ_ITEMS = [
   {
@@ -79,21 +75,11 @@ const WITHDRAW_FAQ_ITEMS = [
   }
 ];
 
-const RECENT_WITHDRAWALS = [
-  {
-    coin: 'ETH',
-    amount: '0.5',
-    status: 'Completed',
-    date: '03-01-2026 06:20 PM',
-    network: 'Ethereum (ERC20)',
-    address: '0x1A2b...3c4D',
-    txid: '0xdef...789',
-    wallet: 'Main Wallet'
-  }
-];
+// Mock data removed
 
 const Deposit: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [activeTab, setActiveTab] = useState<'deposit' | 'withdraw'>('deposit');
   const [step, setStep] = useState(1);
   const [searchQuery, setSearchQuery] = useState('');
@@ -113,6 +99,55 @@ const Deposit: React.FC = () => {
   const [withdrawAmount, setWithdrawAmount] = useState('');
   const [otpCode, setOtpCode] = useState('');
 
+  const [walletInfo, setWalletInfo] = useState<{address: string, qr: string, index: number} | null>(null);
+  const [isGeneratingWallet, setIsGeneratingWallet] = useState(false);
+  const [generationError, setGenerationError] = useState<string | null>(null);
+  const [realTransactions, setRealTransactions] = useState<any[]>([]);
+  const { user } = useAuth();
+
+  useEffect(() => {
+    setWalletInfo(null);
+    setGenerationError(null);
+  }, [selectedCoin, selectedNetwork]);
+
+  useEffect(() => {
+    const fetchWalletAddress = async () => {
+      if (activeTab === 'deposit' && step === 3 && selectedCoin && selectedNetwork && !walletInfo && user) {
+        setIsGeneratingWallet(true);
+        setGenerationError(null);
+        try {
+          const idToken = await user.getIdToken();
+          const res = await fetch(`${API_BASE_URL}/wallet/deposit`, {
+            method: 'POST',
+            headers: { 
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${idToken}`
+            },
+            body: JSON.stringify({
+              userId: user.uid,
+              coin: selectedCoin.symbol,
+              network: selectedNetwork
+            })
+          });
+          
+          const data = await res.json();
+          if (res.ok && data.address && data.qr) {
+            setWalletInfo({ address: data.address, qr: data.qr, index: data.index });
+          } else {
+            console.error('Wallet generation failed:', data.error || res.statusText);
+            setGenerationError(data.error || data.details?.[0] || 'Failed to generate address. Please try again.');
+          }
+        } catch (err) {
+          console.error('Failed to fetch wallet address:', err);
+          setGenerationError('Connection error. Please ensure the backend is running.');
+        } finally {
+          setIsGeneratingWallet(false);
+        }
+      }
+    };
+    fetchWalletAddress();
+  }, [activeTab, step, selectedCoin, selectedNetwork, walletInfo]);
+
   useEffect(() => {
     if (activeTab === 'withdraw') {
       if (withdrawStep === 2 && selectedNetwork && withdrawAddress.length > 5) {
@@ -125,9 +160,56 @@ const Deposit: React.FC = () => {
   }, [activeTab, withdrawStep, selectedNetwork, withdrawAddress, withdrawAmount]);
 
   useEffect(() => {
-    // Simulate initial sync
+    // Handle tab from query param
+    const params = new URLSearchParams(location.search);
+    const tabParam = params.get('tab');
+    if (tabParam === 'withdraw' || tabParam === 'deposit') {
+      setActiveTab(tabParam as 'deposit' | 'withdraw');
+    }
+  }, [location]);
+
+  useEffect(() => {
+    if (!user) return;
+
+    // Listen to real-time transactions
+    const txQuery = query(
+      collection(db, 'transactions'),
+      where('userId', '==', user.uid)
+    );
+
+    const unsubscribe = onSnapshot(txQuery, (snapshot) => {
+      const txs: any[] = [];
+      snapshot.forEach((doc) => {
+        const data = doc.data();
+        txs.push({
+          id: doc.id,
+          coin: data.coin,
+          amount: data.amount,
+          status: data.status ? (data.status.charAt(0).toUpperCase() + data.status.slice(1)) : 'Processing',
+          date: data.timestamp ? new Date(data.timestamp.toMillis()).toLocaleString() : 'Just now',
+          network: data.network || 'Unknown',
+          address: data.toAddress || 'Unknown',
+          txid: data.txHash || 'Unknown',
+          wallet: 'Main Wallet',
+          type: data.type || 'deposit'
+        });
+      });
+      // Sort by date descending
+      txs.sort((a, b) => {
+        const dateA = a.date === 'Just now' ? Infinity : new Date(a.date).getTime();
+        const dateB = b.date === 'Just now' ? Infinity : new Date(b.date).getTime();
+        return dateB - dateA;
+      });
+      setRealTransactions(txs);
+      setIsSyncing(false);
+    });
+
+    return () => unsubscribe();
+  }, [user]);
+
+  useEffect(() => {
+    // Simulate initial sync (modified to clear when real data comes)
     setIsSyncing(true);
-    setTimeout(() => setIsSyncing(false), 3000);
   }, []);
 
   useEffect(() => {
@@ -157,11 +239,60 @@ const Deposit: React.FC = () => {
     setShowNetworkDropdown(false);
   };
 
-  const simulateTransfer = () => {
+  const simulateTransfer = async () => {
     setIsProcessing(true);
-    setTimeout(() => {
-      // Logic for completion can be added here
-    }, 5000);
+    
+    // For withdraw, keep the timeout simulation for now
+    if (activeTab === 'withdraw') {
+      setTimeout(() => {
+         setIsProcessing(false);
+         setWithdrawStep(1);
+         setWithdrawAmount('');
+         setOtpCode('');
+         alert('Withdrawal request submitted successfully!');
+      }, 3000);
+      return;
+    }
+
+    try {
+      const idToken = await user?.getIdToken();
+      if (!idToken || !selectedCoin || !selectedNetwork) {
+        setIsProcessing(false);
+        return;
+      }
+      
+      const res = await fetch(`${API_BASE_URL}/wallet/verify-deposit`, {
+        method: 'POST',
+        headers: { 
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${idToken}`
+        },
+        body: JSON.stringify({
+          coin: selectedCoin.symbol,
+          network: selectedNetwork
+        })
+      });
+      
+      const data = await res.json();
+      if (res.ok) {
+        if (data.status === 'deposit_credited') {
+          alert(`Success! We found your deposit of ${data.amount} ${data.coin} and credited your balance.`);
+          setStep(1);
+          setSelectedCoin(null);
+          setSelectedNetwork('');
+        } else {
+          alert('We could not find a new deposit on the blockchain yet. Please wait a bit longer for it to confirm!');
+        }
+      } else {
+         console.error('Verification failed:', data.error || res.statusText);
+         alert(data.error || 'Failed to verify deposit. Please try again.');
+      }
+    } catch (err) {
+      console.error('Failed to verify deposit:', err);
+      alert('Connection error while verifying deposit.');
+    } finally {
+      setIsProcessing(false);
+    }
   };
 
   return (
@@ -192,11 +323,11 @@ const Deposit: React.FC = () => {
             {/* Step Line */}
             <div className="absolute left-[23px] top-2 bottom-8 w-[2px] bg-white/5">
                <div 
-                 className="w-full bg-accent-blue transition-all duration-500" 
+                 className="w-full bg-accent-blue transition-all duration-500 ease-in-out" 
                  style={{ 
                    height: activeTab === 'deposit' 
-                     ? (step === 1 ? '0%' : step === 2 ? '50%' : '100%')
-                     : (withdrawStep === 1 ? '0%' : withdrawStep === 2 ? '33%' : withdrawStep === 3 ? '66%' : '100%')
+                     ? (step === 1 ? '0px' : step === 2 ? '112px' : '100%')
+                     : (withdrawStep === 1 ? '0px' : withdrawStep === 2 ? '112px' : withdrawStep === 3 ? '228px' : '100%')
                  }}
                />
             </div>
@@ -209,7 +340,7 @@ const Deposit: React.FC = () => {
               <div className="space-y-4">
                 <h3 className="text-lg font-bold text-white">Select Coin</h3>
                 <div className="relative">
-                  <div className="flex items-center bg-secondary/50 border border-white/10 rounded-2xl px-4 py-4 focus-within:border-accent-blue transition-all">
+                  <div className="flex items-center bg-[#1A1D23] border border-white/5 rounded-2xl px-4 py-3 focus-within:border-accent-blue focus-within:ring-1 focus-within:ring-accent-blue transition-all">
                     <Search size={18} className="text-gray-500" />
                     <input 
                       type="text"
@@ -224,7 +355,7 @@ const Deposit: React.FC = () => {
                           setSelectedNetwork('');
                         }
                       }}
-                      className="bg-transparent border-none focus:ring-0 text-white pl-4 w-full placeholder:text-gray-600"
+                      className="bg-transparent border-0 outline-none focus:outline-none focus:ring-0 text-sm text-white pl-3 w-full placeholder:text-gray-600"
                     />
                   </div>
                   {searchQuery && !selectedCoin && (
@@ -317,27 +448,54 @@ const Deposit: React.FC = () => {
                         If you deposit via another network your assets may be lost
                       </div>
 
-                      <div className="flex flex-col sm:flex-row items-center gap-6">
-                        <div className="bg-white p-2.5 rounded-xl shrink-0">
-                           <img 
-                            src={`https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=0x6A08351eCF37398BB3C76B8bE5abCBF39C548`} 
-                            alt="QR Code" 
-                            className="w-24 h-24 sm:w-28 sm:h-28"
-                           />
+                      {isGeneratingWallet ? (
+                        <div className="flex flex-col items-center justify-center py-8 space-y-4 shadow-inner bg-black/20 rounded-2xl border border-white/5">
+                           <div className="w-10 h-10 border-4 border-accent-blue border-t-transparent rounded-full animate-spin" />
+                           <p className="text-sm font-bold text-gray-400">Generating secure deterministic address...</p>
                         </div>
-                        <div className="flex-1 space-y-2 w-full">
-                           <p className="text-[10px] text-gray-500 uppercase font-black tracking-widest">Address</p>
-                           <div className="flex items-center justify-between bg-primary/40 border border-white/5 rounded-xl px-4 py-3 group">
-                              <span className="text-[11px] sm:text-xs text-gray-200 font-mono break-all pr-4">0x6A08351eCF37398BB3C76B8bE5abCBF39C548</span>
-                              <button 
-                                onClick={() => navigator.clipboard.writeText('0x6A08351eCF37398BB3C76B8bE5abCBF39C548')}
-                                className="text-gray-500 hover:text-white transition-colors p-1"
-                              >
-                                <Copy size={16} />
-                              </button>
+                      ) : generationError ? (
+                        <div className="flex flex-col items-center justify-center py-8 px-4 space-y-4 shadow-inner bg-red-500/5 rounded-2xl border border-red-500/20 text-center">
+                           <AlertCircle size={32} className="text-red-500" />
+                           <div className="space-y-1">
+                             <p className="text-sm font-bold text-red-500">Generation Failed</p>
+                             <p className="text-xs text-gray-500">{generationError}</p>
                            </div>
+                           <button 
+                             onClick={() => setWalletInfo(null)}
+                             className="text-xs font-bold text-accent-blue hover:underline"
+                           >
+                             Try Again
+                           </button>
                         </div>
-                      </div>
+                      ) : !walletInfo ? (
+                         <div className="flex flex-col items-center justify-center py-8 space-y-4 shadow-inner bg-black/20 rounded-2xl border border-white/5">
+                            <p className="text-sm font-bold text-gray-400">Select network to generate address</p>
+                         </div>
+                      ) : (
+                        <div className="flex flex-col sm:flex-row items-center gap-6 animate-in fade-in duration-500">
+                          <div className="bg-white p-2.5 rounded-xl shrink-0">
+                             <img 
+                              src={walletInfo.qr} 
+                              alt="QR Code" 
+                              className="w-24 h-24 sm:w-28 sm:h-28"
+                             />
+                          </div>
+                          <div className="flex-1 space-y-2 w-full">
+                             <div className="flex items-center justify-between">
+                               <p className="text-[10px] text-gray-500 uppercase font-black tracking-widest">Address</p>
+                             </div>
+                             <div className="flex items-center justify-between bg-primary/40 border border-white/5 rounded-xl px-4 py-3 group">
+                                <span className="text-[11px] sm:text-xs text-gray-200 font-mono break-all pr-4">{walletInfo.address}</span>
+                                <button 
+                                  onClick={() => navigator.clipboard.writeText(walletInfo.address)}
+                                  className="text-gray-500 hover:text-white transition-colors p-1"
+                                >
+                                  <Copy size={16} />
+                                </button>
+                             </div>
+                          </div>
+                        </div>
+                      )}
                     </div>
 
                     <button 
@@ -589,61 +747,71 @@ const Deposit: React.FC = () => {
             </button>
          </div>
 
-         <div className="space-y-1">
-            {(activeTab === 'deposit' ? RECENT_DEPOSITS : RECENT_WITHDRAWALS).map((dep, idx) => (
-              <div key={idx} className="group hover:bg-white/[0.02] transition-all p-6 rounded-[2rem] flex flex-col lg:flex-row items-center justify-between gap-8">
-                <div className="flex items-center gap-6 w-full lg:w-auto">
-                   <div className="w-12 h-12 rounded-2xl bg-accent-green/10 flex items-center justify-center shrink-0">
-                      <CheckCircle2 className="text-accent-green" size={24} />
-                   </div>
-                   <div className="space-y-1">
+          <div className="space-y-1">
+            {realTransactions.filter(tx => tx.type === activeTab).length === 0 ? (
+              <div className="py-20 text-center space-y-4 bg-white/[0.02] rounded-[2rem] border border-white/5">
+                <div className="w-16 h-16 bg-white/5 rounded-full flex items-center justify-center mx-auto mb-4">
+                  <Clock size={32} className="text-gray-600" />
+                </div>
+                <p className="text-gray-400 font-bold">No {activeTab}s found yet</p>
+                <p className="text-xs text-gray-500">Your transaction history will appear here once confirmed</p>
+              </div>
+            ) : (
+              realTransactions.filter(tx => tx.type === activeTab).map((dep, idx) => (
+                <div key={idx} className="group hover:bg-white/[0.02] transition-all p-6 rounded-[2rem] flex flex-col lg:flex-row items-center justify-between gap-8">
+                  <div className="flex items-center gap-6 w-full lg:w-auto">
+                    <div className={`w-12 h-12 rounded-2xl ${dep.status === 'Confirmed' || dep.status === 'Completed' ? 'bg-accent-green/10 text-accent-green' : 'bg-accent-blue/10 text-accent-blue'} flex items-center justify-center shrink-0`}>
+                      {dep.status === 'Confirmed' || dep.status === 'Completed' ? <CheckCircle2 size={24} /> : <Clock size={24} />}
+                    </div>
+                    <div className="space-y-1">
                       <p className="text-lg font-black text-white">{dep.amount} {dep.coin}</p>
                       <div className="flex items-center gap-2">
-                        <span className="px-2 py-0.5 bg-accent-green/10 text-accent-green rounded text-[9px] font-black uppercase tracking-widest">Completed</span>
+                        <span className={`px-2 py-0.5 ${dep.status === 'Confirmed' || dep.status === 'Completed' ? 'bg-accent-green/10 text-accent-green' : 'bg-accent-blue/10 text-accent-blue'} rounded text-[9px] font-black uppercase tracking-widest`}>{dep.status}</span>
                         <span className="text-[10px] text-gray-500 font-bold">{dep.date}</span>
                       </div>
-                   </div>
-                </div>
-                
-                <div className="flex-1 grid grid-cols-2 md:grid-cols-4 lg:grid-cols-4 gap-8 w-full">
-                   <div className="space-y-1">
+                    </div>
+                  </div>
+                  
+                  <div className="flex-1 grid grid-cols-2 md:grid-cols-4 lg:grid-cols-4 gap-8 w-full">
+                    <div className="space-y-1">
                       <p className="text-[10px] text-gray-500 uppercase font-black tracking-widest">Network</p>
-                      <p className="text-sm text-gray-300 font-medium">{dep.network}</p>
-                   </div>
-                   <div className="space-y-1">
+                      <p className="text-sm text-gray-300 font-medium uppercase">{dep.network}</p>
+                    </div>
+                    <div className="space-y-1">
                       <p className="text-[10px] text-gray-500 uppercase font-black tracking-widest">Address</p>
                       <div className="flex items-center gap-2 group/addr">
-                         <p className="text-sm text-gray-400 font-mono truncate max-w-[120px]">{dep.address}</p>
-                         <button onClick={() => navigator.clipboard.writeText(dep.address)}><Copy size={12} className="text-gray-600 group-hover/addr:text-white transition-colors" /></button>
+                        <p className="text-sm text-gray-400 font-mono truncate max-w-[120px]">{dep.address}</p>
+                        <button onClick={() => navigator.clipboard.writeText(dep.address)}><Copy size={12} className="text-gray-600 group-hover/addr:text-white transition-colors" /></button>
                       </div>
-                   </div>
-                   <div className="space-y-1">
+                    </div>
+                    <div className="space-y-1">
                       <p className="text-[10px] text-gray-500 uppercase font-black tracking-widest">TxID</p>
                       <div className="flex items-center gap-2 group/tx">
-                         <p className="text-sm text-gray-400 font-mono truncate max-w-[120px]">{dep.txid}</p>
-                         <button onClick={() => navigator.clipboard.writeText(dep.txid)}><Copy size={12} className="text-gray-600 group-hover/tx:text-white transition-colors" /></button>
+                        <p className="text-sm text-gray-400 font-mono truncate max-w-[120px]">{dep.txid}</p>
+                        <button onClick={() => navigator.clipboard.writeText(dep.txid)}><Copy size={12} className="text-gray-600 group-hover/tx:text-white transition-colors" /></button>
                       </div>
-                  </div>
-                   <div className="space-y-1">
+                    </div>
+                    <div className="space-y-1">
                       <p className="text-[10px] text-gray-500 uppercase font-black tracking-widest">Wallet</p>
                       <p className="text-sm text-gray-400 font-medium">{dep.wallet}</p>
-                   </div>
-                </div>
+                    </div>
+                  </div>
 
-                <div className="w-full lg:w-auto flex justify-end">
-                  <button 
-                    onClick={() => {
-                      setSelectedTx(dep);
-                      setShowDetailModal(true);
-                    }}
-                    className="px-8 py-3 bg-white/5 hover:bg-white/10 text-accent-blue font-black text-xs rounded-xl transition-all border border-white/5 hover:border-accent-blue/30"
-                  >
-                    Details
-                  </button>
+                  <div className="w-full lg:w-auto flex justify-end">
+                    <button 
+                      onClick={() => {
+                        setSelectedTx(dep);
+                        setShowDetailModal(true);
+                      }}
+                      className="px-8 py-3 bg-white/5 hover:bg-white/10 text-accent-blue font-black text-xs rounded-xl transition-all border border-white/5 hover:border-accent-blue/30"
+                    >
+                      Details
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))}
-         </div>
+              ))
+            )}
+          </div>
       </div>
 
       {/* Info Modal */}
@@ -660,11 +828,11 @@ const Deposit: React.FC = () => {
                 <div className="space-y-6">
                    <div className="flex justify-between items-center">
                       <span className="text-sm font-bold text-gray-500">Minimum deposit</span>
-                      <span className="text-sm font-black text-white text-right">0 {selectedCoin?.symbol}</span>
+                      <span className="text-sm font-black text-white text-right">{selectedCoin?.symbol === 'BTC' ? '0.00008' : selectedCoin?.symbol === 'ETH' ? '0.005' : '10'} {selectedCoin?.symbol}</span>
                    </div>
                    <div className="flex justify-between items-center">
                       <span className="text-sm font-bold text-gray-500">Maximum deposit</span>
-                      <span className="text-sm font-black text-white text-right">100000 {selectedCoin?.symbol}</span>
+                      <span className="text-sm font-black text-white text-right">{selectedCoin?.symbol === 'BTC' ? '10' : selectedCoin?.symbol === 'ETH' ? '500' : '1000000'} {selectedCoin?.symbol}</span>
                    </div>
                    <div className="flex justify-between items-center">
                       <span className="text-sm font-bold text-gray-500">Wallet</span>
@@ -672,7 +840,7 @@ const Deposit: React.FC = () => {
                    </div>
                    <div className="flex justify-between items-center">
                       <span className="text-sm font-bold text-gray-500">Credited (Trading enabled)</span>
-                      <span className="text-sm font-black text-white text-right max-w-[140px]">After 2 network confirmations</span>
+                      <span className="text-sm font-black text-white text-right max-w-[140px]">After {selectedCoin?.symbol === 'BTC' ? '2' : '15'} network confirmations</span>
                    </div>
                 </div>
                 
@@ -687,7 +855,7 @@ const Deposit: React.FC = () => {
                    </div>
                    <div className="flex gap-3 text-[#B794F4]">
                       <AlertCircle size={18} className="shrink-0" />
-                      <p className="text-xs leading-relaxed">This is {selectedNetwork || 'target'} deposit address type. Transferring to an unsupported network could result in loss of deposit.</p>
+                      <p className="text-xs leading-relaxed">This is {selectedNetwork || 'a'} deposit address type. Transferring to an unsupported network could result in loss of deposit.</p>
                    </div>
                 </div>
              </div>

@@ -12,10 +12,10 @@ import Markets from './pages/Markets';
 import Trade from './pages/Trade';
 import Futures from './pages/Futures';
 import Earnings from './pages/Earnings';
-import ComingSoon from './pages/ComingSoon';
 import Login from './pages/Login';
 import Signup from './pages/Signup';
 import Deposit from './pages/Deposit';
+import Dashboard from './pages/Dashboard';
 
 // Wrapper to handle AnimatePresence with Routes
 const AnimatedRoutes = () => {
@@ -37,10 +37,10 @@ const AnimatedRoutes = () => {
           <Route path="/trade/:pair" element={<Trade />} />
           <Route path="/futures" element={<Futures />} />
           <Route path="/earnings" element={<Earnings />} />
-          <Route path="/coming-soon" element={<ComingSoon />} />
           <Route path="/login" element={<Login />} />
           <Route path="/signup" element={<Signup />} />
           <Route path="/deposit" element={<Deposit />} />
+          <Route path="/dashboard" element={<Dashboard />} />
           <Route path="*" element={<Home />} />
         </Routes>
       </motion.div>
