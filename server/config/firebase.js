@@ -41,8 +41,9 @@ if (process.env.USE_FIRESTORE === 'true') {
                            process.env.FIREBASE_CONFIG ||
                            (process.env.K_SERVICE);
 
-    if (!hasCredentials && process.env.NODE_ENV !== 'production') {
-      throw new Error('No Firebase credentials found. Local mock mode enabled.');
+    if (!credential) {
+      console.warn('[Firebase Admin] ⚠️ No valid credentials found (JSON env or file). Local mock mode enabled.');
+      throw new Error('Missing FIREBASE_SERVICE_ACCOUNT_JSON');
     }
 
     adminApp = firebaseAdmin.initializeApp({
@@ -53,9 +54,9 @@ if (process.env.USE_FIRESTORE === 'true') {
     adminDb = firebaseAdmin.firestore();
     adminAuth = firebaseAdmin.auth();
     
-    console.log('[Firebase Admin] Initialized successfully.');
+    console.log('[Firebase Admin] ✅ Initialized successfully.');
   } catch (e) {
-    console.warn('[Firebase Admin] Using fallback mock database:', e.message);
+    console.error('[Firebase Admin] ❌ Initialization failed:', e.message);
     adminApp = null;
     adminDb = null;
     adminAuth = null;
