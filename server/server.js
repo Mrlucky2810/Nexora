@@ -33,10 +33,21 @@ const PORT = process.env.PORT || 5000;
 // ─── Request Logging ───
 app.use(morgan('short'));
 
-// ─── CORS — Restricted to frontend origin ───
+// ─── CORS — Support multiple origins from .env ───
 const corsOrigin = process.env.CORS_ORIGIN || 'http://localhost:3000';
+const allowedOrigins = corsOrigin.split(',').map(o => o.trim());
+
 app.use(cors({
-  origin: corsOrigin,
+  origin: (origin, callback) => {
+    // If no origin (like mobile/curl), allow it
+    if (!origin) return callback(null, true);
+    // If the origin is in our allowed list, allow it
+    if (allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+    // Otherwise, deny
+    callback(null, false); 
+  },
   methods: ['GET', 'POST'],
   credentials: true,
 }));
