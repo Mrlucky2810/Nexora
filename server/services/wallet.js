@@ -73,69 +73,87 @@ function deriveDeterministicAddress(networkClass, index) {
 async function generateDepositAddress({ userId, coin, network, db }) {
   const netClass = classifyNetwork(network);
   const walletId = `${userId}_${coin}_${network.replace(/\s+/g, '_')}`;
-  let existingWallet = null;
-  let newIndex = 0;
-
-  if (db) {
-    try {
-      const doc = await db.collection('wallets').doc(walletId).get();
-      if (doc.exists) {
-        existingWallet = doc.data();
-      } else {
-        // Find max index for this coin/network to keep derivation sequential
-        const snapshot = await db.collection('wallets')
-          .where('coin', '==', coin)
-          .where('network', '==', network)
-          .get();
-        if (!snapshot.empty) {
-          const maxDerivation = Math.max(...snapshot.docs.map(doc => doc.data().derivation_index || 0));
-          newIndex = maxDerivation + 1;
-        }
-      }
-    } catch (e) {
-      console.warn('[Wallet Service] Firestore operation failed, falling back to mock DB:', e.message);
-      db = null; // Signal to use mock DB below
-    }
-  }
-
+  
   if (!db) {
-    existingWallet = mockWalletsDB.find(w => w.userId === userId && w.coin === coin && w.network === network);
-    if (!existingWallet) {
-      const networkWallets = mockWalletsDB.filter(w => w.coin === coin && w.network === network);
-      if (networkWallets.length > 0) {
-        newIndex = Math.max(...networkWallets.map(w => w.derivation_index)) + 1;
-      }
+    // Fallback: Local mock DB mode
+    let existingWallet = mockWalletsDB.find(w => w.userId === userId && w.coin === coin && w.network === network);
+    if (existingWallet) {
+      const qrDataUrl = await QRCode.toDataURL(existingWallet.address);
+      return { address: existingWallet.address, qr: qrDataUrl, index: existingWallet.derivation_index, isNew: false };
     }
-  }
 
-  if (existingWallet) {
-    const qrDataUrl = await QRCode.toDataURL(existingWallet.address);
-    return { address: existingWallet.address, qr: qrDataUrl, index: existingWallet.derivation_index, isNew: false };
-  }
-
-  const newAddress = deriveDeterministicAddress(netClass, newIndex);
-  const newWalletDoc = {
-    userId,
-    coin,
-    network,
-    address: newAddress,
-    derivation_index: newIndex,
-    createdAt: new Date().toISOString(),
-  };
-
-  if (db) {
-    try {
-      await db.collection('wallets').doc(walletId).set(newWalletDoc);
-    } catch (e) {
-      console.warn('[Wallet Service] Firestore set failed, saved to mock DB only:', e.message);
-      mockWalletsDB.push(newWalletDoc);
-    }
-  } else {
+    const networkWallets = mockWalletsDB.filter(w => w.coin === coin && w.network === network);
+    const newIndex = networkWallets.length > 0 ? Math.max(...networkWallets.map(w => w.derivation_index)) + 1 : 0;
+    
+    const newAddress = deriveDeterministicAddress(netClass, newIndex);
+    const newWalletDoc = { userId, coin, network, address: newAddress, derivation_index: newIndex, createdAt: new Date().toISOString() };
     mockWalletsDB.push(newWalletDoc);
+    
+    const qrDataUrl = await QRCode.toDataURL(newAddress);
+    return { address: newAddress, qr: qrDataUrl, index: newIndex, isNew: true };
   }
 
-  const qrDataUrl = await QRCode.toDataURL(newAddress);
-  return { address: newAddress, qr: qrDataUrl, index: newIndex, isNew: true };
+  try {
+    // Check if the exact wallet already exists for this user
+    const existingDoc = await db.collection('wallets').doc(walletId).get();
+    if (existingDoc.exists) {
+      const existingWallet = existingDoc.data();
+      const qrDataUrl = await QRCode.toDataURL(existingWallet.address);
+      return { address: existingWallet.address, qr: qrDataUrl, index: existingWallet.derivation_index, isNew: false };
+    }
+
+    // Atomic transaction to reserve the next available index for this specific coin + network
+    const indexDocRef = db.collection('system_config').doc(`wallet_index_${coin}_${network.replace(/\s+/g, '_')}`);
+    
+    const newIndex = await db.runTransaction(async (transaction) => {
+      // 1. Double-check if the user's wallet was created during the race condition window
+      const doubleCheck = await transaction.get(db.collection('wallets').doc(walletId));
+      if (doubleCheck.exists) {
+        throw new Error('WALLET_ALREADY_EXISTS');
+      }
+
+      // 2. Safely read and increment the global counter for this currency/network
+      const indexDoc = await transaction.get(indexDocRef);
+      let nextIdx = 0;
+      if (indexDoc.exists && indexDoc.data().currentIndex !== undefined) {
+        nextIdx = indexDoc.data().currentIndex + 1;
+      }
+      
+      // 3. Save the new index state
+      transaction.set(indexDocRef, { currentIndex: nextIdx }, { merge: true });
+
+      // 4. Save the actual wallet assignment
+      const newAddress = deriveDeterministicAddress(netClass, nextIdx);
+      const newWalletDoc = {
+        userId,
+        coin,
+        network,
+        address: newAddress,
+        derivation_index: nextIdx,
+        createdAt: new Date().toISOString(),
+      };
+      
+      transaction.set(db.collection('wallets').doc(walletId), newWalletDoc);
+      
+      return nextIdx;
+    });
+
+    const newAddress = deriveDeterministicAddress(netClass, newIndex);
+    const qrDataUrl = await QRCode.toDataURL(newAddress);
+    return { address: newAddress, qr: qrDataUrl, index: newIndex, isNew: true };
+    
+  } catch (err) {
+    if (err.message === 'WALLET_ALREADY_EXISTS') {
+      // It was created milliseconds ago by another request from this user
+      const existingDoc = await db.collection('wallets').doc(walletId).get();
+      const existingWallet = existingDoc.data();
+      const qrDataUrl = await QRCode.toDataURL(existingWallet.address);
+      return { address: existingWallet.address, qr: qrDataUrl, index: existingWallet.derivation_index, isNew: false };
+    }
+    
+    console.error('[Wallet Service] Critical Firestore Generation Error:', err.message);
+    throw new Error('Failed to securely generate wallet address. Please try again.');
+  }
 }
 
 // ─── RPC Endpoints per Network ───

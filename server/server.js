@@ -48,6 +48,9 @@ app.use(cors({
 app.use(express.json());
 
 // ─── Rate Limiting ───
+// Enable if you're behind a reverse proxy (Heroku, Bluemix, AWS ELB, Nginx, Render, etc)
+app.set('trust proxy', 1);
+
 const apiLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
   max: 100,            // 100 requests per minute per IP
