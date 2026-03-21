@@ -12,20 +12,26 @@ if (process.env.USE_FIRESTORE === 'true') {
   try {
     let credential = null;
     let serviceAccountPath = process.env.FIREBASE_SERVICE_ACCOUNT_PATH;
+    let serviceAccountJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+
+    // Foolproof check: If the user accidentally pasted the JSON string into the PATH variable
+    if (serviceAccountPath && serviceAccountPath.trim().startsWith('{')) {
+      serviceAccountJson = serviceAccountPath;
+    }
 
     // 1. Try loading from environment variable JSON (best for Render/Vercel)
-    if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+    if (serviceAccountJson) {
       try {
-        const sa = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
+        const sa = JSON.parse(serviceAccountJson);
         credential = firebaseAdmin.credential.cert(sa);
-        console.log('[Firebase Admin] Service account loaded from FIREBASE_SERVICE_ACCOUNT_JSON');
+        console.log('[Firebase Admin] Service account loaded from Environment Variable JSON');
       } catch (err) {
         console.warn('[Firebase Admin] Failed to parse service account JSON from env:', err.message);
       }
     }
 
     // 2. Try loading from service account file
-    if (!credential && serviceAccountPath) {
+    if (!credential && serviceAccountPath && !serviceAccountPath.trim().startsWith('{')) {
       if (!path.isAbsolute(serviceAccountPath)) {
         serviceAccountPath = path.resolve(__dirname, '..', serviceAccountPath);
       }
