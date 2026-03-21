@@ -59,10 +59,24 @@ app.use('/api/', apiLimiter);
 
 // ─── Health Check ───
 const startTime = Date.now();
-app.get('/api/health', (req, res) => {
+app.get('/api/health', async (req, res) => {
+  let firestoreStatus = 'Not Initialized';
+  if (adminDb) {
+    try {
+      // Small test to check if we can actually reach Firestore
+      await adminDb.collection('health_checks').doc('last_check').set({ timestamp: new Date().toISOString() });
+      firestoreStatus = 'Connected ✅';
+    } catch (e) {
+      firestoreStatus = `Error ❌ (${e.message})`;
+    }
+  } else {
+    firestoreStatus = 'Disabled/Mock Mode ❌';
+  }
+
   res.json({
     status: 'ok',
     uptime: Math.floor((Date.now() - startTime) / 1000),
+    firebase: firestoreStatus,
     timestamp: new Date().toISOString(),
   });
 });
